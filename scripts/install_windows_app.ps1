@@ -29,7 +29,7 @@ foreach ($LinkPath in $ShortcutLocations) {
     $Shortcut.TargetPath = $PythonW
     $Shortcut.Arguments = "-m sentinel_av.desktop"
     $Shortcut.WorkingDirectory = $RepoRoot
-    $Shortcut.Description = "SentinelAV — Personal Antivirus, EDR & PC Optimizer"
+    $Shortcut.Description = "SentinelAV - Personal Antivirus, EDR and PC Optimizer"
     $Shortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,47"
     $Shortcut.Save()
     Write-Host "Created shortcut: $LinkPath" -ForegroundColor Green
