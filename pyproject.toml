@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinel-av"
+version = "0.2.0"
+description = "Personal Antivirus, Real-Time Folder Monitor, Ransomware Canary, Process/Network EDR, and Windows Vulnerability Auditor"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "psutil>=6.0.0",
+    "watchdog>=5.0.0",
+    "rich>=13.7.0",
+    "click>=8.1.7",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+yara = ["yara-python>=4.5.0"]
+dev = ["pytest>=8.0.0", "httpx>=0.27.0"]
+
+[project.scripts]
+sentinel-av = "sentinel_av.cli:cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

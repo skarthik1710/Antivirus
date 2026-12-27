@@ -1,0 +1,87 @@
+# SentinelAV (v0.2)
+
+A personal, modular **Antivirus, Real-Time Folder Monitor, Ransomware Canary Shield, Process/Network EDR, Live Threat Intelligence Client, and Windows Defender Hardening Suite** built in Python with both a Rich CLI and a local Web Dashboard.
+
+> **Replacing Norton for \$0/year on Windows 10/11**
+> When you uninstall Norton, **Windows Defender Antivirus** and **Windows Defender Firewall** automatically activate for free with Microsoft's signed kernel-level protection. Pairing **hardened Windows Defender** with **SentinelAV** gives you full-stack protection without subscription fees or upsells.
+>
+> *(While Norton is still installed, SentinelAV coexists cleanly: quarantined files are XOR-obfuscated as `.qvault` files and EICAR self-tests are assembled in memory.)*
+
+## Features
+
+1. **Malware File Scanner (`sentinel-av scan`)**
+   - **SHA-256 signature matching** (default + live abuse.ch MalwareBazaar feed + custom user hashes).
+   - **YARA-compatible rule engine** (`rules/default_rules.yar`) with a built-in pure-Python fallback (no C++ Build Tools required on Windows).
+   - **Static heuristics**: detects double-extension masquerading (`invoice.pdf.exe`), disguised Windows PE (`MZ`) headers, and high-entropy packed executables.
+2. **Live Threat Intelligence (`sentinel-av intel`)**
+   - Syncs free daily feeds from **abuse.ch** (MalwareBazaar SHA-256 hashes, Feodo Tracker botnet C2 IPs, and URLhaus malicious domains).
+   - Optional **VirusTotal v3** 70-engine hash lookup when `VT_API_KEY` is set.
+3. **Ransomware Canary Shield (`sentinel-av canary watch`)**
+   - Deploys hidden decoy canary files in protected folders (`Documents`, `Desktop`, etc.).
+   - Fires an immediate `CRITICAL` alert (and optionally suspends the offending non-system process with `--auto-contain`) if a canary is encrypted, modified, or deleted.
+4. **Process & Network Connection EDR (`sentinel-av edr`)**
+   - Detects suspicious parent-child process spawns (e.g., Office apps spawning PowerShell/cmd/mshta), obfuscated/defense-evasion command lines, Temp-folder binaries, and outbound connections to known botnet C2 IPs.
+5. **Windows Defender Hardening & Domain Blocker (`sentinel-av harden`)**
+   - Checks live Windows Defender status and applies one-click hardening (Cloud Protection, PUA Blocking, Network Protection, Controlled Folder Access anti-ransomware, Firewall, SMBv1 off, PowerShell policy).
+   - Reversible system hosts-file malicious-domain blocker (`sentinel-av harden block-domains`).
+6. **System Vulnerability & Patch Auditor (`sentinel-av vuln-check --apps`)**
+   - Audits open listening ports, Windows Firewall profiles, UAC, SMBv1, PowerShell Execution Policy, Registry `Run` persistence, outdated Python packages (`--packages`), and outdated Windows desktop apps via `winget` (`--apps`).
+7. **Real-Time Folder Monitor & Safe Quarantine Vault (`sentinel-av monitor`, `sentinel-av quarantine`)**
+   - `watchdog`-powered real-time scanning with optional `--auto-quarantine` into XOR-obfuscated, SHA-256-verified `.qvault` containers.
+8. **Local Web Dashboard (`sentinel-av dashboard`)**
+   - Dark-mode FastAPI Security Operations Dashboard at `http://127.0.0.1:8765`.
+
+## Quick Start (Windows PowerShell)
+
+```powershell
+# 1. Clone and enter the repository
+git clone https://github.com/skarthik1710/Antivirus.git
+cd Antivirus
+
+# 2. Create and activate a virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 3. Install SentinelAV
+pip install -e ".[dev]"
+
+# 4. Sync live threat intelligence feeds (MalwareBazaar, Feodo C2 IPs, URLhaus domains)
+sentinel-av intel update
+
+# 5. Verify detection with a safe in-memory EICAR self-test
+sentinel-av eicar-test
+
+# 6. Run a full vulnerability + winget outdated apps audit
+sentinel-av vuln-check --apps
+
+# 7. Run Process & Network EDR inspection
+sentinel-av edr
+
+# 8. Inspect Windows Defender hardening controls (run PowerShell as Admin to apply)
+sentinel-av harden status
+
+# 9. Launch the local Web Dashboard
+sentinel-av dashboard
+```
+
+## CLI Reference
+
+| Command | Description |
+| --- | --- |
+| `sentinel-av scan <path> [--quarantine]` | Scan files/folders (SHA-256 + YARA + heuristics) |
+| `sentinel-av vuln-check [--apps] [--packages]` | Audit ports, firewall, Windows hardening, startup & `winget` apps |
+| `sentinel-av edr` | Inspect live processes & outbound C2 connections |
+| `sentinel-av intel update` | Download fresh abuse.ch malware hashes, C2 IPs & domains |
+| `sentinel-av intel check-hash <sha256>` | Check hash against local feeds & optional VirusTotal (`VT_API_KEY`) |
+| `sentinel-av canary watch <dir...> [--auto-contain]` | Deploy & watch ransomware decoy tripwires |
+| `sentinel-av harden status` / `harden apply` | View or apply Windows Defender & OS hardening controls |
+| `sentinel-av harden block-domains [--remove]` | Apply or remove URLhaus malicious-domain hosts blocklist |
+| `sentinel-av monitor <dir...> [--auto-quarantine]` | Watch directories in real time |
+| `sentinel-av quarantine list\|restore\|delete` | Manage isolated `.qvault` files |
+| `sentinel-av dashboard [--port 8765]` | Start the local web dashboard |
+
+## Running Tests
+
+```bash
+pytest -v
+```

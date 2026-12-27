@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelAV v0.2 — Personal Security Operations Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand h1 { font-size: 1.5rem; letter-spacing: 0.4px; }
+    .brand span { color: var(--accent); }
+    .brand p { color: var(--muted); font-size: 0.85rem; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .stat-label { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.6px; }
+    .stat-value { font-size: 1.4rem; font-weight: 700; margin-top: 5px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .panel.active { display: block; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    input[type="text"], select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      flex: 1;
+      min-width: 220px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #0b1120;
+      border: none;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.danger {
+      background: var(--red);
+      color: white;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-clean, .badge-pass { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+    .badge-infected, .badge-fail, .badge-critical, .badge-high { background: rgba(239, 68, 68, 0.18); color: var(--red); }
+    .badge-suspicious, .badge-warn, .badge-medium { background: rgba(234, 179, 8, 0.18); color: var(--yellow); }
+    .badge-info, .badge-low { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-top: 10px;
+    }
+    .card h4 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; }
+    .remediation { margin-top: 6px; color: var(--accent); font-size: 0.84rem; }
+    code { background: #0f172a; padding: 2px 6px; border-radius: 4px; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Sentinel<span>AV</span></h1>
+        <p id="platform-info">Personal Antivirus, EDR, Ransomware Canary &amp; Windows Vulnerability Auditor</p>
+      </div>
+      <div class="pills">
+        <div id="monitor-pill" class="badge badge-info">Monitor: Idle</div>
+        <div id="canary-pill" class="badge badge-info">Canary Shield: Idle</div>
+      </div>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">SHA-256 Signatures</div>
+        <div class="stat-value" id="stat-sigs">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">YARA Rules</div>
+        <div class="stat-value" id="stat-yara">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">C2 Blocklist IPs</div>
+        <div class="stat-value" id="stat-ips">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Blocked Domains</div>
+        <div class="stat-value" id="stat-domains">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Quarantined Files</div>
+        <div class="stat-value" id="stat-quarantine">-</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('scanner', this)">File Scanner</button>
+      <button class="tab-btn" onclick="switchTab('vuln', this)">Vulnerability Audit</button>
+      <button class="tab-btn" onclick="switchTab('edr', this)">Process &amp; Network EDR</button>
+      <button class="tab-btn" onclick="switchTab('canary', this)">Ransomware Canary</button>
+      <button class="tab-btn" onclick="switchTab('intel', this)">Threat Intel Feeds</button>
+      <button class="tab-btn" onclick="switchTab('hardening', this)">Windows Defender Hardening</button>
+      <button class="tab-btn" onclick="switchTab('monitor', this)">Real-Time Monitor</button>
+      <button class="tab-btn" onclick="switchTab('quarantine', this)">Quarantine Vault</button>
+    </div>
+
+    <!-- Scanner Panel -->
+    <section id="tab-scanner" class="panel active">
+      <div class="row">
+        <input type="text" id="scan-path" placeholder="Enter file or folder path to scan (e.g., C:\Users\You\Downloads)" />
+        <label class="check"><input type="checkbox" id="scan-recursive" checked /> Recursive</label>
+        <label class="check"><input type="checkbox" id="scan-autoq" /> Auto-Quarantine</label>
+        <button class="primary" onclick="runScan()">Scan Now</button>
+      </div>
+      <div id="scan-summary" class="muted">Enter a path and click Scan Now.</div>
+      <div id="scan-results"></div>
+    </section>
+
+    <!-- Vulnerability Panel -->
+    <section id="tab-vuln" class="panel">
+      <div class="row">
+        <label class="check"><input type="checkbox" id="vuln-apps" checked /> Check outdated Windows apps (winget)</label>
+        <label class="check"><input type="checkbox" id="vuln-packages" /> Check outdated Python packages</label>
+        <button class="primary" onclick="runVulnAudit()">Run Vulnerability Audit</button>
+      </div>
+      <div id="vuln-summary" class="muted">Inspects open ports, firewall, UAC, SMBv1, PowerShell policy, startup persistence, and outdated apps.</div>
+      <div id="vuln-results"></div>
+    </section>
+
+    <!-- EDR Panel -->
+    <section id="tab-edr" class="panel">
+      <div class="row">
+        <button class="primary" onclick="runEdrInspect()">Inspect Live Processes &amp; Connections</button>
+      </div>
+      <div id="edr-summary" class="muted">Detects suspicious Office-to-PowerShell spawns, malicious command lines, Temp-folder binaries, and outbound C2 IPs.</div>
+      <div id="edr-results"></div>
+    </section>
+
+    <!-- Ransomware Canary Panel -->
+    <section id="tab-canary" class="panel">
+      <div class="row">
+        <input type="text" id="canary-path" placeholder="Folder to protect with ransomware tripwires (e.g., Documents)" />
+        <label class="check"><input type="checkbox" id="canary-contain" /> Auto-suspend offending process</label>
+        <button class="primary" onclick="startCanary()">Deploy &amp; Watch</button>
+        <button class="danger" onclick="stopCanary()">Stop</button>
+      </div>
+      <div id="canary-status" class="muted">Ransomware Canary Shield is idle.</div>
+      <div id="canary-alerts"></div>
+    </section>
+
+    <!-- Threat Intel Panel -->
+    <section id="tab-intel" class="panel">
+      <div class="row">
+        <button class="primary" onclick="syncIntel()">Sync Live Feeds (abuse.ch)</button>
+        <span id="intel-sync-msg" class="muted">Downloads fresh MalwareBazaar hashes, Feodo C2 IPs, and URLhaus domains.</span>
+      </div>
+      <hr style="border-color: var(--border); margin: 16px 0;" />
+      <div class="row">
+        <input type="text" id="lookup-hash" placeholder="Check SHA-256 hash against local feeds &amp; VirusTotal (VT_API_KEY)" />
+        <button class="secondary" onclick="lookupHash()">Check Hash</button>
+      </div>
+      <div id="lookup-result" class="muted"></div>
+      <hr style="border-color: var(--border); margin: 16px 0;" />
+      <div class="row">
+        <input type="text" id="sig-hash" placeholder="Add custom 64-char SHA-256 hash to blocklist" />
+        <input type="text" id="sig-name" placeholder="Threat name" />
+        <select id="sig-sev" style="flex: 0 0 130px; min-width: 110px;">
+          <option value="critical">Critical</option>
+          <option value="high" selected>High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+        <button class="secondary" onclick="addSignature()">Add Signature</button>
+      </div>
+      <div id="sig-msg" class="muted"></div>
+    </section>
+
+    <!-- Hardening Panel -->
+    <section id="tab-hardening" class="panel">
+      <div class="row">
+        <button class="primary" onclick="loadHardening()">Refresh Defender &amp; Hardening Status</button>
+        <button class="secondary" onclick="applyAllHardening()">Apply All Hardening Controls (Admin)</button>
+      </div>
+      <div id="hardening-status" class="muted">Click Refresh to view Windows Defender live status and hardening commands.</div>
+      <div id="hardening-list"></div>
+    </section>
+
+    <!-- Monitor Panel -->
+    <section id="tab-monitor" class="panel">
+      <div class="row">
+        <input type="text" id="monitor-path" placeholder="Folder path to watch in real time" />
+        <label class="check"><input type="checkbox" id="monitor-autoq" /> Auto-Quarantine threats</label>
+        <button class="primary" onclick="startMonitor()">Start Monitor</button>
+        <button class="danger" onclick="stopMonitor()">Stop</button>
+      </div>
+      <div id="monitor-status" class="muted">Real-time folder monitor is idle.</div>
+      <div id="monitor-events"></div>
+    </section>
+
+    <!-- Quarantine Panel -->
+    <section id="tab-quarantine" class="panel">
+      <div class="row">
+        <button class="secondary" onclick="loadQuarantine()">Refresh Vault</button>
+      </div>
+      <div id="quarantine-list" class="muted">Loading quarantine vault...</div>
+    </section>
+  </div>
+
+  <script>
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'quarantine') loadQuarantine();
+      if (name === 'monitor') loadMonitorEvents();
+      if (name === 'canary') loadCanaryAlerts();
+      if (name === 'hardening') loadHardening();
+    }
+
+    async function refreshStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      document.getElementById('platform-info').textContent = `v${data.version} · ${data.platform} · Engine: ${data.yara_backend}`;
+      document.getElementById('stat-sigs').textContent = data.signatures_loaded;
+      document.getElementById('stat-yara').textContent = data.yara_rules_loaded;
+      document.getElementById('stat-ips').textContent = data.intel?.malicious_ips ?? 0;
+      document.getElementById('stat-domains').textContent = data.intel?.malicious_domains ?? 0;
+      document.getElementById('stat-quarantine').textContent = data.quarantine_count;
+
+      const mpill = document.getElementById('monitor-pill');
+      mpill.className = data.monitor_running ? 'badge badge-pass' : 'badge badge-info';
+      mpill.textContent = data.monitor_running ? 'Monitor: Active' : 'Monitor: Idle';
+
+      const cpill = document.getElementById('canary-pill');
+      cpill.className = data.canary_alerts > 0 ? 'badge badge-critical' : data.canary_running ? 'badge badge-pass' : 'badge badge-info';
+      cpill.textContent = data.canary_alerts > 0 ? `Canary Alerts: ${data.canary_alerts}` : data.canary_running ? 'Canary Shield: Active' : 'Canary Shield: Idle';
+
+      if (!document.getElementById('scan-path').value) document.getElementById('scan-path').value = data.default_downloads;
+      if (!document.getElementById('monitor-path').value) document.getElementById('monitor-path').value = data.default_downloads;
+      if (!document.getElementById('canary-path').value) document.getElementById('canary-path').value = data.default_documents;
+    }
+
+    async function runScan() {
+      const path = document.getElementById('scan-path').value.trim();
+      if (!path) return;
+      document.getElementById('scan-summary').textContent = 'Scanning...';
+      const res = await fetch('/api/scan', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          path,
+          recursive: document.getElementById('scan-recursive').checked,
+          auto_quarantine: document.getElementById('scan-autoq').checked
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('scan-summary').textContent = 'Error: ' + (data.detail || 'Scan failed');
+        return;
+      }
+      document.getElementById('scan-summary').innerHTML =
+        `Scanned <strong>${data.files_scanned}</strong> file(s) · ` +
+        `<span style="color:var(--red)">Threats: ${data.threats_found}</span> · ` +
+        `<span style="color:var(--yellow)">Suspicious: ${data.suspicious_found}</span> · Skipped: ${data.files_skipped}`;
+
+      const flagged = data.results.filter(r => r.status !== 'clean');
+      if (!flagged.length) {
+        document.getElementById('scan-results').innerHTML = '<p style="margin-top:12px;color:var(--green)">All scanned files are clean.</p>';
+      } else {
+        let rows = flagged.map(r => {
+          const dets = r.findings.map(f => `[${f.engine}] ${f.rule_name} (${f.severity})`).join('<br>') || esc(r.error || '');
+          const action = r.quarantined
+            ? `<span class="badge badge-info">Quarantined (${esc(r.quarantine_id)})</span>`
+            : `<button class="danger" onclick="quarantineOne('${esc(r.file_path).replace(/\\/g, '\\\\')}')">Quarantine</button>`;
+          return `<tr>
+            <td><span class="badge badge-${esc(r.status)}">${esc(r.status)}</span></td>
+            <td>${esc(r.file_path)}</td>
+            <td>${dets}</td>
+            <td>${action}</td>
+          </tr>`;
+        }).join('');
+        document.getElementById('scan-results').innerHTML = `<table>
+          <thead><tr><th>Status</th><th>File</th><th>Findings</th><th>Action</th></tr></thead>
+          <tbody>${rows}</tbody></table>`;
+      }
+      refreshStatus();
+    }
+
+    async function quarantineOne(filePath) {
+      const res = await fetch('/api/quarantine', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({file_path: filePath, reason: 'Quarantined from scan dashboard', severity: 'high'})
+      });
+      if (res.ok) { runScan(); refreshStatus(); }
+    }
+
+    async function runVulnAudit() {
+      document.getElementById('vuln-summary').textContent = 'Running system vulnerability audit...';
+      const res = await fetch('/api/vuln-check', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          check_packages: document.getElementById('vuln-packages').checked,
+          check_apps: document.getElementById('vuln-apps').checked
+        })
+      });
+      const data = await res.json();
+      const color = data.risk_score < 25 ? 'var(--green)' : data.risk_score < 60 ? 'var(--yellow)' : 'var(--red)';
+      document.getElementById('vuln-summary').innerHTML =
+        `Host: <strong>${esc(data.hostname)}</strong> (${esc(data.platform)}) · ` +
+        `Risk Score: <strong style="color:${color}">${data.risk_score}/100</strong>`;
+
+      document.getElementById('vuln-results').innerHTML = data.findings.map(f => `
+        <div class="card">
+          <h4>
+            <span>${esc(f.title)} <span class="muted">(${esc(f.check_id)})</span></span>
+            <span>
+              <span class="badge badge-${esc(f.severity)}">${esc(f.severity)}</span>
+              <span class="badge badge-${esc(f.status)}">${esc(f.status)}</span>
+            </span>
+          </h4>
+          <p class="muted">${esc(f.description)}</p>
+          <p class="remediation">Remediation: ${esc(f.remediation)}</p>
+        </div>
+      `).join('');
+    }
+
+    async function runEdrInspect() {
+      document.getElementById('edr-summary').textContent = 'Inspecting live processes and outbound connections...';
+      const res = await fetch('/api/edr/inspect', {method: 'POST'});
+      const data = await res.json();
+      document.getElementById('edr-summary').innerHTML =
+        `Processes Inspected: <strong>${data.processes_inspected}</strong> · ` +
+        `Outbound Connections: <strong>${data.connections_inspected}</strong> · ` +
+        `Findings: <strong style="color:${data.findings.length ? 'var(--red)' : 'var(--green)'}">${data.findings.length}</strong>`;
+      if (!data.findings.length) {
+        document.getElementById('edr-results').innerHTML = '<p style="margin-top:12px;color:var(--green)">No suspicious processes or C2 connections detected.</p>';
+        return;
+      }
+      document.getElementById('edr-results').innerHTML = data.findings.map(f => `
+        <div class="card">
+          <h4>
+            <span>${esc(f.title)} (PID ${esc(f.pid)})</span>
+            <span class="badge badge-${esc(f.severity)}">${esc(f.severity)}</span>
+          </h4>
+          <p class="muted">${esc(f.description)}</p>
+          <p class="remediation">Remediation: ${esc(f.remediation)}</p>
+        </div>
+      `).join('');
+    }
+
+    async function startCanary() {
+      const path = document.getElementById('canary-path').value.trim();
+      if (!path) return;
+      const res = await fetch('/api/canary/start', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({paths: [path], auto_contain: document.getElementById('canary-contain').checked})
+      });
+      const data = await res.json();
+      document.getElementById('canary-status').textContent = res.ok
+        ? `Active — Deployed ${data.deployed_canaries} canary files in ${data.watched_dirs.join(', ')}`
+        : 'Error: ' + (data.detail || 'Could not start canary shield');
+      refreshStatus();
+      loadCanaryAlerts();
+    }
+
+    async function stopCanary() {
+      await fetch('/api/canary/stop', {method: 'POST'});
+      document.getElementById('canary-status').textContent = 'Canary shield stopped.';
+      refreshStatus();
+    }
+
+    async function loadCanaryAlerts() {
+      const res = await fetch('/api/canary/alerts');
+      const data = await res.json();
+      document.getElementById('canary-status').textContent = data.running
+        ? `Active — Protecting ${data.watched_dirs.join(', ')} (${data.deployed_canaries} canaries)`
+        : 'Ransomware Canary Shield is idle.';
+      if (!data.alerts.length) {
+        document.getElementById('canary-alerts').innerHTML = '<p class="muted" style="margin-top:10px;">No ransomware alerts recorded.</p>';
+        return;
+      }
+      document.getElementById('canary-alerts').innerHTML = data.alerts.map(a => `
+        <div class="card">
+          <h4><span>${esc(a.message)}</span><span class="badge badge-critical">${esc(a.event_type)}</span></h4>
+          <p class="muted">${esc(a.canary_path)} · ${esc(a.detected_at)}</p>
+        </div>
+      `).join('');
+    }
+
+    async function syncIntel() {
+      document.getElementById('intel-sync-msg').textContent = 'Syncing feeds from abuse.ch...';
+      const res = await fetch('/api/intel/sync', {method: 'POST'});
+      const d = await res.json();
+      document.getElementById('intel-sync-msg').textContent =
+        `Synced: ${d.hashes_loaded} hashes, ${d.malicious_ips_loaded} C2 IPs, ${d.malicious_domains_loaded} domains` +
+        (d.errors?.length ? ` (Warnings: ${d.errors.join('; ')})` : '');
+      refreshStatus();
+    }
+
+    async function lookupHash() {
+      const sha256 = document.getElementById('lookup-hash').value.trim();
+      if (!sha256) return;
+      document.getElementById('lookup-result').textContent = 'Checking hash...';
+      const res = await fetch('/api/intel/lookup', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({sha256})
+      });
+      const d = await res.json();
+      document.getElementById('lookup-result').innerHTML = res.ok
+        ? `<pre style="margin-top:8px;background:var(--surface-2);padding:10px;border-radius:8px;overflow:auto;">${esc(JSON.stringify(d, null, 2))}</pre>`
+        : 'Error: ' + esc(d.detail || 'Lookup failed');
+    }
+
+    async function loadHardening() {
+      const res = await fetch('/api/hardening');
+      const d = await res.json();
+      document.getElementById('hardening-status').textContent = d.status
+        ? 'Windows Defender Live Status loaded.'
+        : (d.message || d.error || 'Hardening controls ready.');
+      let html = '';
+      if (d.status) {
+        html += `<pre style="margin:10px 0;background:var(--surface-2);padding:10px;border-radius:8px;">${esc(JSON.stringify(d.status, null, 2))}</pre>`;
+      }
+      html += (d.controls || []).map(c => `
+        <div class="card">
+          <h4><span>${esc(c.title)} <span class="muted">(${esc(c.control_id)})</span></span>
+              <span class="badge badge-${c.requires_admin ? 'warn' : 'info'}">${c.requires_admin ? 'Admin' : 'User'}</span></h4>
+          <p class="muted">${esc(c.description)}</p>
+          <p class="remediation"><code>${esc(c.powershell_command)}</code></p>
+        </div>
+      `).join('');
+      document.getElementById('hardening-list').innerHTML = html;
+    }
+
+    async function applyAllHardening() {
+      document.getElementById('hardening-status').textContent = 'Applying hardening controls...';
+      const res = await fetch('/api/hardening/apply', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({})
+      });
+      const d = await res.json();
+      const ok = (d.results || []).filter(r => r.applied).length;
+      document.getElementById('hardening-status').textContent = `Applied ${ok}/${(d.results || []).length} controls.`;
+    }
+
+    async function startMonitor() {
+      const path = document.getElementById('monitor-path').value.trim();
+      if (!path) return;
+      const res = await fetch('/api/monitor/start', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          paths: [path],
+          recursive: true,
+          auto_quarantine: document.getElementById('monitor-autoq').checked
+        })
+      });
+      const data = await res.json();
+      document.getElementById('monitor-status').textContent = res.ok
+        ? 'Watching: ' + data.watched_paths.join(', ')
+        : 'Error: ' + (data.detail || 'Could not start monitor');
+      refreshStatus();
+      loadMonitorEvents();
+    }
+
+    async function stopMonitor() {
+      await fetch('/api/monitor/stop', {method: 'POST'});
+      document.getElementById('monitor-status').textContent = 'Monitor stopped.';
+      refreshStatus();
+    }
+
+    async function loadMonitorEvents() {
+      const res = await fetch('/api/monitor/events');
+      const data = await res.json();
+      document.getElementById('monitor-status').textContent = data.running
+        ? 'Active — Watching: ' + data.watched_paths.join(', ')
+        : 'Real-time folder monitor is idle.';
+      if (!data.events.length) {
+        document.getElementById('monitor-events').innerHTML = '<p class="muted" style="margin-top:12px;">No file events recorded yet.</p>';
+        return;
+      }
+      const rows = data.events.map(e => `<tr>
+        <td><span class="badge badge-${esc(e.status)}">${esc(e.status)}</span></td>
+        <td>${esc(e.file_path)}</td>
+        <td>${e.findings.map(f => esc(f.rule_name)).join(', ') || 'Clean'}</td>
+        <td>${esc(e.scanned_at)}</td>
+      </tr>`).join('');
+      document.getElementById('monitor-events').innerHTML = `<table>
+        <thead><tr><th>Status</th><th>File</th><th>Detections</th><th>Time</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+    }
+
+    async function loadQuarantine() {
+      const res = await fetch('/api/quarantine');
+      const data = await res.json();
+      if (!data.entries.length) {
+        document.getElementById('quarantine-list').innerHTML = '<p style="color:var(--green)">Quarantine vault is empty.</p>';
+        return;
+      }
+      const rows = data.entries.map(e => `<tr>
+        <td><code>${esc(e.quarantine_id)}</code></td>
+        <td>${esc(e.original_name)}<br><span class="muted">${esc(e.original_path)}</span></td>
+        <td><span class="badge badge-${esc(e.severity)}">${esc(e.severity)}</span></td>
+        <td>${esc(e.reason)}</td>
+        <td>
+          <button class="secondary" onclick="restoreEntry('${esc(e.quarantine_id)}')">Restore</button>
+          <button class="danger" onclick="deleteEntry('${esc(e.quarantine_id)}')">Delete</button>
+        </td>
+      </tr>`).join('');
+      document.getElementById('quarantine-list').innerHTML = `<table>
+        <thead><tr><th>ID</th><th>File</th><th>Severity</th><th>Reason</th><th>Actions</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+    }
+
+    async function restoreEntry(id) {
+      await fetch(`/api/quarantine/${id}/restore`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+      loadQuarantine();
+      refreshStatus();
+    }
+
+    async function deleteEntry(id) {
+      await fetch(`/api/quarantine/${id}`, {method: 'DELETE'});
+      loadQuarantine();
+      refreshStatus();
+    }
+
+    async function addSignature() {
+      const sha256 = document.getElementById('sig-hash').value.trim();
+      const name = document.getElementById('sig-name').value.trim();
+      const severity = document.getElementById('sig-sev').value;
+      const res = await fetch('/api/signatures', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({sha256, name, severity})
+      });
+      const data = await res.json();
+      document.getElementById('sig-msg').textContent = res.ok
+        ? `Added signature "${name}". Total signatures: ${data.signatures_loaded}`
+        : 'Error: ' + (data.detail || 'Invalid input');
+      refreshStatus();
+    }
+
+    refreshStatus();
+    setInterval(() => {
+      if (document.getElementById('tab-monitor').classList.contains('active')) loadMonitorEvents();
+      if (document.getElementById('tab-canary').classList.contains('active')) loadCanaryAlerts();
+    }, 3000);
+  </script>
+</body>
+</html>
