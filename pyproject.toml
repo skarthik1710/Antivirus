@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentinel-av"
-version = "0.4.0"
-description = "Personal Antivirus, EDR, Ransomware Canary, Windows Vulnerability Auditor, and Disk/Performance Tune-Up Suite"
+version = "0.5.0"
+description = "Personal Antivirus, EDR, Ransomware Canary, Windows Vulnerability Auditor, and Disk/Performance Tune-Up Desktop App"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -19,11 +19,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+desktop = ["pywebview>=5.0"]
 yara = ["yara-python>=4.5.0"]
 dev = ["pytest>=8.0.0", "httpx>=0.27.0"]
 
 [project.scripts]
 sentinel-av = "sentinel_av.cli:cli"
+sentinel-av-desktop = "sentinel_av.desktop:launch_desktop_app"
+
+[project.gui-scripts]
+sentinel-av-app = "sentinel_av.desktop:launch_desktop_app"
 
 [tool.setuptools.packages.find]
 where = ["src"]

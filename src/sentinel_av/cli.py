@@ -724,10 +724,18 @@ def schedule_remove_cmd() -> None:
 @click.option("--host", default="127.0.0.1", show_default=True, help="Host interface to bind.")
 @click.option("--port", default=8765, show_default=True, type=int, help="Port to serve dashboard.")
 def dashboard_cmd(host: str, port: int) -> None:
-    """Launch the local SentinelAV web dashboard."""
+    """Launch the local SentinelAV web dashboard in a browser."""
     console.print(f"[bold cyan]Starting SentinelAV Dashboard at http://{host}:{port}[/bold cyan]")
     app = create_app()
     uvicorn.run(app, host=host, port=port, log_level="info")
+
+
+@cli.command("app")
+def app_cmd() -> None:
+    """Open SentinelAV as a native Desktop Application window."""
+    from sentinel_av.desktop import launch_desktop_app
+
+    launch_desktop_app()
 
 
 if __name__ == "__main__":

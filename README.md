@@ -1,11 +1,26 @@
-# SentinelAV (v0.4)
+# SentinelAV (v0.5 — Desktop App + CLI)
 
-A complete, personal **Antivirus, Real-Time Folder Monitor, Ransomware Canary Shield, Process/Network EDR, Live Threat Intelligence Client, Windows Defender Hardening Suite, PC Performance / Disk Cleanup Optimizer, Wi-Fi/LAN Scanner, Password Breach Checker, and Task Scheduler Automation Suite** built in Python with both a Rich CLI and a local Web Dashboard.
+A complete, personal **Windows Desktop App** (plus CLI) for **Antivirus, Real-Time Folder Monitor, Ransomware Canary Shield, Process/Network EDR, Live Threat Intelligence, Windows Defender Hardening, PC Performance / Disk Cleanup, Wi-Fi/LAN Security, Password Breach Checking, and Task Scheduler Automation**.
 
 > **Replacing Norton for \$0/year on Windows 10/11**
 > When you uninstall Norton, **Windows Defender Antivirus** and **Windows Defender Firewall** automatically activate for free with Microsoft's signed kernel-level protection. Pairing **hardened Windows Defender** with **SentinelAV** gives you full-stack security + performance tune-up + breach/network auditing without subscription fees or upsells.
->
-> *(While Norton is still installed, SentinelAV coexists cleanly: quarantined files are XOR-obfuscated as `.qvault` files and EICAR self-tests are assembled in memory.)*
+
+## Install as a Windows Desktop App (No CLI Needed!)
+
+Run this **once** in PowerShell—it installs SentinelAV and adds a **SentinelAV** icon to your **Desktop** and **Start Menu** (opens in its own native window with zero command prompt):
+
+```powershell
+git clone https://github.com/skarthik1710/Antivirus.git
+cd Antivirus
+.\scripts\install_windows_app.ps1
+```
+
+Or compile a standalone **`SentinelAV.exe`**:
+```powershell
+.\scripts\build_exe.ps1
+```
+
+*(You can also launch the Desktop App anytime from a terminal with `sentinel-av app` or `sentinel-av-app`.)*
 
 ## Features
 

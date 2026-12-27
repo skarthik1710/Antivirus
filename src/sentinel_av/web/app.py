@@ -356,4 +356,37 @@ def create_app(config: SentinelConfig | None = None) -> FastAPI:
     def schedule_remove() -> dict[str, Any]:
         return {"results": scheduler_mgr.remove_all()}
 
+    @app.post("/api/smart-scan")
+    def run_smart_scan() -> dict[str, Any]:
+        """One-click Smart Scan: Vulnerability Audit + EDR + PC Health + Junk Preview."""
+        vuln = vuln_checker.run_all(check_packages=False, check_apps=False).to_dict()
+        edr_rep = edr.inspect().to_dict()
+        health = perf_opt.get_system_health()
+        junk = disk_cleaner.scan_or_clean(apply=False).to_dict()
+        return {
+            "vuln": vuln,
+            "edr": edr_rep,
+            "health": health,
+            "junk": junk,
+        }
+
+    @app.post("/api/dialog/folder")
+    def pick_folder() -> dict[str, Any]:
+        """Open a native OS folder picker dialog for the desktop app."""
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                root.attributes("-topmost", True)
+            except Exception:
+                pass
+            selected = filedialog.askdirectory(title="Select Folder — SentinelAV")
+            root.destroy()
+            return {"path": selected or "", "supported": True}
+        except Exception as exc:
+            return {"path": "", "supported": False, "error": str(exc)}
+
     return app
