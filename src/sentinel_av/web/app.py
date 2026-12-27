@@ -11,13 +11,16 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from sentinel_av import __version__
+from sentinel_av.breach.checker import check_password_breach, scan_exposed_secrets
 from sentinel_av.canary.shield import RansomwareCanaryShield
 from sentinel_av.config import SentinelConfig
 from sentinel_av.edr.inspector import ProcessNetworkInspector
 from sentinel_av.hardening.windows import WindowsHardeningManager
 from sentinel_av.monitor.watcher import FolderMonitor
+from sentinel_av.network.lan_scanner import NetworkSecurityScanner
 from sentinel_av.quarantine.vault import QuarantineVault
 from sentinel_av.scanner.engine import FileScanner
+from sentinel_av.scheduler.tasks import TaskSchedulerManager
 from sentinel_av.threat_intel.feeds import ThreatIntelManager
 from sentinel_av.tuneup.disk_cleaner import DiskCleaner
 from sentinel_av.tuneup.performance import PerformanceOptimizer
@@ -83,6 +86,15 @@ class DirQueryRequest(BaseModel):
     min_size_mb: float = 100.0
 
 
+class TrustDeviceRequest(BaseModel):
+    mac: str
+    label: str = "Trusted Home Device"
+
+
+class PasswordCheckRequest(BaseModel):
+    password: str
+
+
 def create_app(config: SentinelConfig | None = None) -> FastAPI:
     """Create and configure the SentinelAV FastAPI application."""
     cfg = config or SentinelConfig()
@@ -99,6 +111,8 @@ def create_app(config: SentinelConfig | None = None) -> FastAPI:
     disk_cleaner = DiskCleaner()
     perf_opt = PerformanceOptimizer()
     privacy_auditor = PrivacyAuditor()
+    net_scanner = NetworkSecurityScanner(cfg)
+    scheduler_mgr = TaskSchedulerManager()
 
     app = FastAPI(title="SentinelAV Local Dashboard", version=__version__)
 
@@ -310,5 +324,36 @@ def create_app(config: SentinelConfig | None = None) -> FastAPI:
     @app.get("/api/tuneup/privacy")
     def tuneup_privacy() -> dict[str, Any]:
         return privacy_auditor.audit()
+
+    @app.get("/api/network/scan")
+    def network_scan() -> dict[str, Any]:
+        return net_scanner.scan()
+
+    @app.post("/api/network/trust")
+    def network_trust(req: TrustDeviceRequest) -> dict[str, Any]:
+        return net_scanner.trust_device(req.mac, label=req.label)
+
+    @app.post("/api/breach/password")
+    def breach_password(req: PasswordCheckRequest) -> dict[str, Any]:
+        return check_password_breach(req.password)
+
+    @app.post("/api/breach/exposed")
+    def breach_exposed(req: DirQueryRequest) -> dict[str, Any]:
+        try:
+            return scan_exposed_secrets(req.path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/schedule")
+    def schedule_list() -> dict[str, Any]:
+        return scheduler_mgr.list_jobs()
+
+    @app.post("/api/schedule/install")
+    def schedule_install() -> dict[str, Any]:
+        return {"results": scheduler_mgr.install_all()}
+
+    @app.post("/api/schedule/remove")
+    def schedule_remove() -> dict[str, Any]:
+        return {"results": scheduler_mgr.remove_all()}
 
     return app

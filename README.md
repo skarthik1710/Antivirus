@@ -1,9 +1,9 @@
-# SentinelAV (v0.3)
+# SentinelAV (v0.4)
 
-A personal, modular **Antivirus, Real-Time Folder Monitor, Ransomware Canary Shield, Process/Network EDR, Live Threat Intelligence Client, Windows Defender Hardening Suite, and PC Performance / Disk Cleanup Optimizer** built in Python with both a Rich CLI and a local Web Dashboard.
+A complete, personal **Antivirus, Real-Time Folder Monitor, Ransomware Canary Shield, Process/Network EDR, Live Threat Intelligence Client, Windows Defender Hardening Suite, PC Performance / Disk Cleanup Optimizer, Wi-Fi/LAN Scanner, Password Breach Checker, and Task Scheduler Automation Suite** built in Python with both a Rich CLI and a local Web Dashboard.
 
 > **Replacing Norton for \$0/year on Windows 10/11**
-> When you uninstall Norton, **Windows Defender Antivirus** and **Windows Defender Firewall** automatically activate for free with Microsoft's signed kernel-level protection. Pairing **hardened Windows Defender** with **SentinelAV** gives you full-stack security + performance tune-up without subscription fees or upsells.
+> When you uninstall Norton, **Windows Defender Antivirus** and **Windows Defender Firewall** automatically activate for free with Microsoft's signed kernel-level protection. Pairing **hardened Windows Defender** with **SentinelAV** gives you full-stack security + performance tune-up + breach/network auditing without subscription fees or upsells.
 >
 > *(While Norton is still installed, SentinelAV coexists cleanly: quarantined files are XOR-obfuscated as `.qvault` files and EICAR self-tests are assembled in memory.)*
 
@@ -31,10 +31,14 @@ A personal, modular **Antivirus, Real-Time Folder Monitor, Ransomware Canary Shi
    - **Safe Disk Cleanup (`tuneup disk-clean [--apply]`)**: dry-run preview & cleanup of Windows Temp, browser caches, crash dumps, and dev caches (never touches passwords/bookmarks/documents).
    - **Duplicate & Large File Finders (`tuneup duplicates`, `tuneup large-files`)**: reclaim GBs of wasted space safely.
    - **Startup Manager & Privacy Audit (`tuneup startup`, `tuneup privacy`)**: flags heavy boot apps and audits Windows Advertising ID & Telemetry settings.
-8. **Real-Time Folder Monitor & Safe Quarantine Vault (`sentinel-av monitor`, `sentinel-av quarantine`)**
-   - `watchdog`-powered real-time scanning with optional `--auto-quarantine` into XOR-obfuscated, SHA-256-verified `.qvault` containers.
-9. **Local Web Dashboard (`sentinel-av dashboard`)**
-   - Dark-mode FastAPI Security Operations & Tune-Up Dashboard at `http://127.0.0.1:8765`.
+8. **Wi-Fi & Home LAN Security Scanner (`sentinel-av network scan`)**
+   - Audits Windows Wi-Fi encryption (WPA3/WPA2 vs Open/WEP), discovers LAN devices via ARP with a trusted-device allowlist (`network trust <mac>`), and recommends malware-blocking DNS (Quad9/Cloudflare).
+9. **Password Breach (HIBP k-Anonymity) & Exposed Secrets Checker (`sentinel-av breach`)**
+   - Privacy-preserving password breach & strength check (only the first 5 chars of SHA-1 leave your PC) + folder scanner for accidentally exposed plaintext password files or private keys (`breach scan-exposed`).
+10. **Automated Windows Background Schedules (`sentinel-av schedule install`)**
+    - Registers daily threat-intel sync, daily Downloads scan, and weekly vulnerability/`winget` audit in Windows Task Scheduler.
+11. **Real-Time Folder Monitor, Quarantine Vault & Local Web Dashboard (`sentinel-av dashboard`)**
+    - Dark-mode FastAPI Security Operations Dashboard at `http://127.0.0.1:8765`.
 
 ## Quick Start (Windows PowerShell)
 

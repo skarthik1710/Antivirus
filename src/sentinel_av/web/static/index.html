@@ -333,6 +333,7 @@
       if (name === 'canary') loadCanaryAlerts();
       if (name === 'hardening') loadHardening();
       if (name === 'tuneup') loadTuneupHealth();
+      if (name === 'netbreach') { runNetworkScan(); loadSchedules(); }
     }
 
     async function refreshStatus() {
@@ -747,6 +748,96 @@
           <p class="remediation">${esc(c.remediation)}${c.powershell_fix ? '<br><code>' + esc(c.powershell_fix) + '</code>' : ''}</p>
         </div>
       `).join('');
+    }
+
+    async function runNetworkScan() {
+      const res = await fetch('/api/network/scan');
+      const d = await res.json();
+      const w = d.wifi || {};
+      let html = `<div class="card"><h4><span>Wi-Fi Security: ${esc(w.ssid || w.message || 'N/A')}</span><span class="badge badge-${esc(w.status || 'info')}">${esc(w.authentication || w.status || 'info')}</span></h4><p class="muted">${esc(w.advice || w.message || '')}</p><p class="remediation">${esc(d.dns_tip || '')}</p></div>`;
+      if (d.devices && d.devices.length) {
+        const rows = d.devices.map(dev => `<tr>
+          <td>${esc(dev.ip)}</td><td><code>${esc(dev.mac)}</code></td>
+          <td><span class="badge badge-${dev.trusted ? 'clean' : 'warn'}">${dev.trusted ? 'Trusted' : 'Unknown'}</span></td>
+          <td>${dev.trusted ? esc(dev.label) : `<button class="secondary" onclick="trustDevice('${esc(dev.mac)}')">Trust Device</button>`}</td>
+        </tr>`).join('');
+        html += `<table><thead><tr><th>IP</th><th>MAC</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+      document.getElementById('net-results').innerHTML = html;
+      const expInput = document.getElementById('exposed-path');
+      if (expInput && !expInput.value) expInput.value = document.getElementById('scan-path').value;
+    }
+
+    async function trustDevice(mac) {
+      await fetch('/api/network/trust', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mac, label: 'Trusted Home Device'})
+      });
+      runNetworkScan();
+    }
+
+    async function checkPasswordBreach() {
+      const pw = document.getElementById('breach-pw').value;
+      if (!pw) return;
+      document.getElementById('breach-pw-result').textContent = 'Checking locally & via HIBP k-Anonymity...';
+      const res = await fetch('/api/breach/password', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({password: pw})
+      });
+      const d = await res.json();
+      document.getElementById('breach-pw').value = '';
+      const st = d.strength || {};
+      const color = d.pwned ? 'var(--red)' : 'var(--green)';
+      document.getElementById('breach-pw-result').innerHTML = `
+        <div class="card">
+          <h4><span>Strength: ${st.score}/100 (${esc(st.rating)}, ${st.entropy_bits} bits)</span>
+              <span class="badge badge-${d.pwned ? 'critical' : 'clean'}">${d.pwned ? 'PWNED' : 'SAFE'}</span></h4>
+          <p style="color:${color}">${esc(d.advice)}</p>
+          <p class="muted">${(st.feedback || []).map(x => esc(x)).join(' · ')}</p>
+        </div>`;
+    }
+
+    async function scanExposedSecrets() {
+      const path = document.getElementById('exposed-path').value.trim();
+      if (!path) return;
+      document.getElementById('exposed-result').textContent = 'Scanning for exposed plaintext credentials/keys...';
+      const res = await fetch('/api/breach/exposed', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path})
+      });
+      const d = await res.json();
+      if (!res.ok) { document.getElementById('exposed-result').textContent = 'Error: ' + esc(d.detail); return; }
+      if (!d.findings.length) {
+        document.getElementById('exposed-result').innerHTML = `<p style="color:var(--green)">Scanned ${d.files_scanned} file(s): no exposed plaintext secrets found.</p>`;
+        return;
+      }
+      document.getElementById('exposed-result').innerHTML = d.findings.map(f => `
+        <div class="card">
+          <h4><span>${esc(f.file_path)}</span><span class="badge badge-${esc(f.severity)}">${esc(f.severity)}</span></h4>
+          <p class="muted">${f.reasons.map(r => esc(r)).join(' · ')}</p>
+          <p class="remediation">${esc(f.remediation)}</p>
+        </div>
+      `).join('');
+    }
+
+    async function loadSchedules() {
+      const res = await fetch('/api/schedule');
+      const d = await res.json();
+      document.getElementById('schedule-results').innerHTML = (d.jobs || []).map(j => `
+        <div class="card">
+          <h4><span>${esc(j.task_name)} (${esc(j.schedule)} @ ${esc(j.start_time)})</span>
+              <span class="badge badge-${j.installed ? 'clean' : 'warn'}">${j.installed ? 'Installed' : 'Not Installed'}</span></h4>
+          <p class="muted">${esc(j.description)}</p>
+        </div>
+      `).join('');
+    }
+
+    async function installSchedules() {
+      await fetch('/api/schedule/install', {method: 'POST'});
+      loadSchedules();
     }
 
     refreshStatus();

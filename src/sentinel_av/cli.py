@@ -14,13 +14,16 @@ from rich.panel import Panel
 from rich.table import Table
 
 from sentinel_av import __version__
+from sentinel_av.breach.checker import check_password_breach, scan_exposed_secrets
 from sentinel_av.canary.shield import RansomwareCanaryShield
 from sentinel_av.config import SentinelConfig
 from sentinel_av.edr.inspector import ProcessNetworkInspector
 from sentinel_av.hardening.windows import HostsShield, WindowsHardeningManager
 from sentinel_av.monitor.watcher import FolderMonitor
+from sentinel_av.network.lan_scanner import NetworkSecurityScanner
 from sentinel_av.quarantine.vault import QuarantineVault
 from sentinel_av.scanner.engine import FileScanner, generate_eicar_bytes
+from sentinel_av.scheduler.tasks import TaskSchedulerManager
 from sentinel_av.threat_intel.feeds import ThreatIntelManager
 from sentinel_av.tuneup.disk_cleaner import DiskCleaner
 from sentinel_av.tuneup.performance import PerformanceOptimizer
@@ -595,6 +598,126 @@ def tuneup_privacy_cmd() -> None:
             c["remediation"],
         )
     console.print(table)
+
+
+@cli.group("network")
+def network_group() -> None:
+    """Wi-Fi encryption audit, home LAN device discovery, and trusted device allowlist."""
+
+
+@network_group.command("scan")
+def network_scan_cmd() -> None:
+    """Audit Wi-Fi security and list devices discovered on your local network."""
+    scanner = NetworkSecurityScanner()
+    data = scanner.scan()
+    wifi = data["wifi"]
+    console.print(
+        Panel(
+            f"[bold]Wi-Fi:[/bold] {wifi.get('ssid') or wifi.get('message', 'N/A')} "
+            f"({wifi.get('authentication', 'N/A')} / {wifi.get('cipher', 'N/A')})\n"
+            f"[bold]LAN Devices:[/bold] {data['lan_devices_count']} "
+            f"(Unknown: {data['unknown_devices_count']})\n"
+            f"[bold]DNS Tip:[/bold] {data['dns_tip']}",
+            title="SentinelAV Wi-Fi & LAN Security",
+            border_style="red" if wifi.get("status") == "fail" else "cyan",
+        )
+    )
+    if data["devices"]:
+        table = Table(title="Discovered LAN Devices")
+        table.add_column("IP")
+        table.add_column("MAC Address")
+        table.add_column("Status")
+        table.add_column("Label")
+        for d in data["devices"]:
+            st = "[green]TRUSTED[/green]" if d["trusted"] else "[yellow]UNKNOWN[/yellow]"
+            table.add_row(d["ip"], d["mac"], st, d["label"])
+        console.print(table)
+
+
+@network_group.command("trust")
+@click.argument("mac_address")
+@click.option("--label", default="Trusted Home Device", show_default=True)
+def network_trust_cmd(mac_address: str, label: str) -> None:
+    """Add a device MAC address to your trusted home network allowlist."""
+    res = NetworkSecurityScanner().trust_device(mac_address, label=label)
+    console.print(f"[green]Trusted {res['mac']} as '{res['label']}' (total trusted: {res['trusted_count']}).[/green]")
+
+
+@cli.group("breach")
+def breach_group() -> None:
+    """Privacy-preserving Password Breach Check (HIBP k-Anonymity) & Exposed Secrets Scanner."""
+
+
+@breach_group.command("check-password")
+def breach_check_password_cmd() -> None:
+    """Securely check a password's strength and HIBP breach count (password is never sent or stored)."""
+    pw = click.prompt("Enter password to check (hidden)", hide_input=True)
+    res = check_password_breach(pw)
+    st = res["strength"]
+    color = "red" if res.get("pwned") else "green"
+    console.print(
+        Panel(
+            f"[bold]Local Strength:[/bold] {st['score']}/100 ({st['rating'].upper()}, {st['entropy_bits']} bits entropy)\n"
+            f"[bold]Breach Status:[/bold] [{color}]{res['advice']}[/{color}]\n"
+            f"[bold]Feedback:[/bold] {', '.join(st['feedback'])}",
+            title="SentinelAV Password Hygiene & Breach Check",
+            border_style=color,
+        )
+    )
+
+
+@breach_group.command("scan-exposed")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+def breach_scan_exposed_cmd(directory: str) -> None:
+    """Scan a folder (e.g., Desktop or Downloads) for accidentally exposed plaintext passwords/keys."""
+    res = scan_exposed_secrets(directory)
+    console.print(
+        Panel(
+            f"[bold]Directory:[/bold] {res['directory']}\n"
+            f"[bold]Files Scanned:[/bold] {res['files_scanned']}  |  "
+            f"[bold red]Exposed Files:[/bold red] {res['exposed_count']}",
+            title="SentinelAV Exposed Secrets Audit",
+            border_style="red" if res["exposed_count"] else "green",
+        )
+    )
+    for f in res["findings"]:
+        console.print(f"[yellow]- {f['file_path']}[/yellow]: {', '.join(f['reasons'])}")
+
+
+@cli.group("schedule")
+def schedule_group() -> None:
+    """Manage automated Windows Task Scheduler background scans and feed updates."""
+
+
+@schedule_group.command("status")
+def schedule_status_cmd() -> None:
+    """Show SentinelAV automated background tasks and their Windows registration status."""
+    data = TaskSchedulerManager().list_jobs()
+    table = Table(title="SentinelAV Automated Background Tasks", show_lines=True)
+    table.add_column("Task Name", style="cyan")
+    table.add_column("Schedule")
+    table.add_column("Installed?")
+    table.add_column("Description")
+    for j in data["jobs"]:
+        st = "[green]YES[/green]" if j["installed"] else "[yellow]NO[/yellow]"
+        table.add_row(j["task_name"], f"{j['schedule']} @ {j['start_time']}", st, j["description"])
+    console.print(table)
+
+
+@schedule_group.command("install")
+def schedule_install_cmd() -> None:
+    """Register daily feed sync, daily Downloads scan, and weekly vulnerability audit in Windows Task Scheduler."""
+    for r in TaskSchedulerManager().install_all():
+        tag = "[green]INSTALLED[/green]" if r["installed"] else "[yellow]SKIPPED/FAILED[/yellow]"
+        console.print(f"{tag} {r['task_name']}: {r['message']}")
+
+
+@schedule_group.command("remove")
+def schedule_remove_cmd() -> None:
+    """Remove all SentinelAV tasks from Windows Task Scheduler."""
+    for r in TaskSchedulerManager().remove_all():
+        tag = "[yellow]REMOVED[/yellow]" if r["removed"] else "[dim]NOT FOUND/SKIPPED[/dim]"
+        console.print(f"{tag} {r['task_name']}: {r['message']}")
 
 
 @cli.command("dashboard")
