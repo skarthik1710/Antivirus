@@ -19,6 +19,9 @@ from sentinel_av.monitor.watcher import FolderMonitor
 from sentinel_av.quarantine.vault import QuarantineVault
 from sentinel_av.scanner.engine import FileScanner
 from sentinel_av.threat_intel.feeds import ThreatIntelManager
+from sentinel_av.tuneup.disk_cleaner import DiskCleaner
+from sentinel_av.tuneup.performance import PerformanceOptimizer
+from sentinel_av.tuneup.privacy import PrivacyAuditor
 from sentinel_av.vuln.checker import VulnerabilityChecker
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -71,6 +74,15 @@ class HardenApplyRequest(BaseModel):
     control_ids: list[str] | None = None
 
 
+class DiskCleanRequest(BaseModel):
+    apply: bool = False
+
+
+class DirQueryRequest(BaseModel):
+    path: str
+    min_size_mb: float = 100.0
+
+
 def create_app(config: SentinelConfig | None = None) -> FastAPI:
     """Create and configure the SentinelAV FastAPI application."""
     cfg = config or SentinelConfig()
@@ -84,6 +96,9 @@ def create_app(config: SentinelConfig | None = None) -> FastAPI:
     canary = RansomwareCanaryShield()
     hardening = WindowsHardeningManager()
     vuln_checker = VulnerabilityChecker()
+    disk_cleaner = DiskCleaner()
+    perf_opt = PerformanceOptimizer()
+    privacy_auditor = PrivacyAuditor()
 
     app = FastAPI(title="SentinelAV Local Dashboard", version=__version__)
 
@@ -264,5 +279,36 @@ def create_app(config: SentinelConfig | None = None) -> FastAPI:
             return {"added": True, "signatures_loaded": scanner.hash_db.count}
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/tuneup/health")
+    def tuneup_health() -> dict[str, Any]:
+        return perf_opt.get_system_health()
+
+    @app.post("/api/tuneup/disk")
+    def tuneup_disk(req: DiskCleanRequest) -> dict[str, Any]:
+        return disk_cleaner.scan_or_clean(apply=req.apply).to_dict()
+
+    @app.post("/api/tuneup/duplicates")
+    def tuneup_duplicates(req: DirQueryRequest) -> dict[str, Any]:
+        try:
+            return DiskCleaner.find_duplicates(req.path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/tuneup/large-files")
+    def tuneup_large_files(req: DirQueryRequest) -> dict[str, Any]:
+        try:
+            items = DiskCleaner.find_large_files(req.path, min_size_mb=req.min_size_mb)
+            return {"path": req.path, "files": items}
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/tuneup/startup")
+    def tuneup_startup() -> dict[str, Any]:
+        return perf_opt.list_startup_apps()
+
+    @app.get("/api/tuneup/privacy")
+    def tuneup_privacy() -> dict[str, Any]:
+        return privacy_auditor.audit()
 
     return app

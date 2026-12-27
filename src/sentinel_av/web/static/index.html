@@ -192,6 +192,7 @@
       <button class="tab-btn" onclick="switchTab('canary', this)">Ransomware Canary</button>
       <button class="tab-btn" onclick="switchTab('intel', this)">Threat Intel Feeds</button>
       <button class="tab-btn" onclick="switchTab('hardening', this)">Windows Defender Hardening</button>
+      <button class="tab-btn" onclick="switchTab('tuneup', this)">Performance &amp; Cleanup</button>
       <button class="tab-btn" onclick="switchTab('monitor', this)">Real-Time Monitor</button>
       <button class="tab-btn" onclick="switchTab('quarantine', this)">Quarantine Vault</button>
     </div>
@@ -277,6 +278,25 @@
       <div id="hardening-list"></div>
     </section>
 
+    <!-- Performance & Disk Cleanup Panel -->
+    <section id="tab-tuneup" class="panel">
+      <div class="row">
+        <button class="primary" onclick="loadTuneupHealth()">Refresh PC Health</button>
+        <button class="secondary" onclick="runDiskCleanup(false)">Scan Junk Files (Dry-Run)</button>
+        <button class="danger" onclick="runDiskCleanup(true)">Clean Safe Junk Files</button>
+        <button class="secondary" onclick="loadPrivacyAudit()">Privacy &amp; Telemetry Audit</button>
+      </div>
+      <div id="tuneup-health" class="muted">Click Refresh PC Health to inspect CPU, RAM, Disk, and Top Memory Processes.</div>
+      <div id="tuneup-disk"></div>
+      <hr style="border-color: var(--border); margin: 16px 0;" />
+      <div class="row">
+        <input type="text" id="dup-path" placeholder="Folder to scan for duplicate or large files (e.g., Downloads)" />
+        <button class="secondary" onclick="findDuplicates()">Find Duplicates</button>
+        <button class="secondary" onclick="findLargeFiles()">Find Large Files (&gt;= 100 MB)</button>
+      </div>
+      <div id="tuneup-extra" class="muted"></div>
+    </section>
+
     <!-- Monitor Panel -->
     <section id="tab-monitor" class="panel">
       <div class="row">
@@ -312,6 +332,7 @@
       if (name === 'monitor') loadMonitorEvents();
       if (name === 'canary') loadCanaryAlerts();
       if (name === 'hardening') loadHardening();
+      if (name === 'tuneup') loadTuneupHealth();
     }
 
     async function refreshStatus() {
@@ -640,6 +661,92 @@
         ? `Added signature "${name}". Total signatures: ${data.signatures_loaded}`
         : 'Error: ' + (data.detail || 'Invalid input');
       refreshStatus();
+    }
+
+    async function loadTuneupHealth() {
+      const res = await fetch('/api/tuneup/health');
+      const d = await res.json();
+      const color = d.health_score >= 80 ? 'var(--green)' : d.health_score >= 55 ? 'var(--yellow)' : 'var(--red)';
+      const procRows = (d.top_memory_processes || []).map(p =>
+        `<tr><td>${esc(p.pid)}</td><td>${esc(p.name)}</td><td>${esc(p.memory_human)}</td></tr>`
+      ).join('');
+      const diskRows = (d.disks || []).map(dk =>
+        `<span class="badge badge-${dk.percent >= 85 ? 'high' : 'clean'}" style="margin-right:6px;">${esc(dk.mountpoint)} ${dk.percent}% (${esc(dk.free_human)} free)</span>`
+      ).join('');
+      document.getElementById('tuneup-health').innerHTML = `
+        <div class="card">
+          <h4><span>PC Performance Health Score</span><strong style="color:${color}">${d.health_score}/100</strong></h4>
+          <p class="muted">CPU: <strong>${d.cpu.percent}%</strong> (${d.cpu.logical_cores} cores) · RAM: <strong>${d.memory.percent}%</strong> (${esc(d.memory.available_human)} free of ${esc(d.memory.total_human)}) · Uptime: ${d.uptime_hours}h</p>
+          <p style="margin-top:6px;">${diskRows}</p>
+          <p class="remediation">${(d.recommendations || []).map(r => esc(r)).join(' · ')}</p>
+        </div>
+        <table><thead><tr><th>PID</th><th>Top Memory Process</th><th>RAM</th></tr></thead><tbody>${procRows}</tbody></table>`;
+      const dupInput = document.getElementById('dup-path');
+      if (dupInput && !dupInput.value) dupInput.value = document.getElementById('scan-path').value;
+    }
+
+    async function runDiskCleanup(apply) {
+      document.getElementById('tuneup-disk').innerHTML = '<p class="muted" style="margin-top:10px;">Scanning temporary and cache folders...</p>';
+      const res = await fetch('/api/tuneup/disk', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({apply})
+      });
+      const d = await res.json();
+      const rows = (d.categories || []).map(c =>
+        `<tr><td>${esc(c.category)}</td><td>${c.file_count}</td><td>${esc(c.size_human)}</td><td class="muted">${esc(c.path)}</td></tr>`
+      ).join('');
+      document.getElementById('tuneup-disk').innerHTML = `
+        <div class="card">
+          <h4><span>${d.dry_run ? 'Disk Cleanup Preview (Dry-Run)' : 'Disk Cleanup Completed'}</span>
+              <span class="badge badge-${d.dry_run ? 'info' : 'clean'}">${d.dry_run ? esc(d.total_human) + ' reclaimable' : esc(d.freed_human) + ' freed'}</span></h4>
+          <table><thead><tr><th>Category</th><th>Files</th><th>Size</th><th>Path</th></tr></thead><tbody>${rows}</tbody></table>
+        </div>`;
+    }
+
+    async function findDuplicates() {
+      const path = document.getElementById('dup-path').value.trim();
+      if (!path) return;
+      document.getElementById('tuneup-extra').textContent = 'Scanning for duplicate files...';
+      const res = await fetch('/api/tuneup/duplicates', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path})
+      });
+      const d = await res.json();
+      if (!res.ok) { document.getElementById('tuneup-extra').textContent = 'Error: ' + esc(d.detail); return; }
+      if (!d.groups.length) { document.getElementById('tuneup-extra').innerHTML = '<p style="color:var(--green)">No duplicate files found.</p>'; return; }
+      document.getElementById('tuneup-extra').innerHTML =
+        `<p>Found <strong>${d.duplicate_groups}</strong> duplicate group(s) — <strong style="color:var(--yellow)">${esc(d.reclaimable_human)}</strong> reclaimable:</p>` +
+        d.groups.slice(0, 15).map(g => `<div class="card"><strong>${esc(g.size_human)}</strong> (wasted ${esc(g.wasted_human)})<br>${g.files.map(f => `<div class="muted">${esc(f)}</div>`).join('')}</div>`).join('');
+    }
+
+    async function findLargeFiles() {
+      const path = document.getElementById('dup-path').value.trim();
+      if (!path) return;
+      document.getElementById('tuneup-extra').textContent = 'Scanning for large files...';
+      const res = await fetch('/api/tuneup/large-files', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path, min_size_mb: 100})
+      });
+      const d = await res.json();
+      if (!res.ok) { document.getElementById('tuneup-extra').textContent = 'Error: ' + esc(d.detail); return; }
+      if (!d.files.length) { document.getElementById('tuneup-extra').innerHTML = '<p style="color:var(--green)">No files >= 100 MB found.</p>'; return; }
+      const rows = d.files.map(f => `<tr><td><strong>${esc(f.size_human)}</strong></td><td>${esc(f.path)}</td></tr>`).join('');
+      document.getElementById('tuneup-extra').innerHTML = `<table><thead><tr><th>Size</th><th>Path</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    async function loadPrivacyAudit() {
+      const res = await fetch('/api/tuneup/privacy');
+      const d = await res.json();
+      document.getElementById('tuneup-extra').innerHTML = (d.checks || []).map(c => `
+        <div class="card">
+          <h4><span>${esc(c.title)}</span><span class="badge badge-${esc(c.status)}">${esc(c.status)}</span></h4>
+          <p class="muted">${esc(c.description)}</p>
+          <p class="remediation">${esc(c.remediation)}${c.powershell_fix ? '<br><code>' + esc(c.powershell_fix) + '</code>' : ''}</p>
+        </div>
+      `).join('');
     }
 
     refreshStatus();

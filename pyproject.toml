@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentinel-av"
-version = "0.2.0"
-description = "Personal Antivirus, Real-Time Folder Monitor, Ransomware Canary, Process/Network EDR, and Windows Vulnerability Auditor"
+version = "0.3.0"
+description = "Personal Antivirus, EDR, Ransomware Canary, Windows Vulnerability Auditor, and Disk/Performance Tune-Up Suite"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

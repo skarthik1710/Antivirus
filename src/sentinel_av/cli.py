@@ -22,6 +22,9 @@ from sentinel_av.monitor.watcher import FolderMonitor
 from sentinel_av.quarantine.vault import QuarantineVault
 from sentinel_av.scanner.engine import FileScanner, generate_eicar_bytes
 from sentinel_av.threat_intel.feeds import ThreatIntelManager
+from sentinel_av.tuneup.disk_cleaner import DiskCleaner
+from sentinel_av.tuneup.performance import PerformanceOptimizer
+from sentinel_av.tuneup.privacy import PrivacyAuditor
 from sentinel_av.vuln.checker import VulnerabilityChecker
 from sentinel_av.web.app import create_app
 
@@ -459,6 +462,139 @@ def eicar_test_cmd() -> None:
         )
     else:
         console.print("[bold red]FAIL:[/bold red] EICAR test file was not detected.")
+
+
+@cli.group("tuneup")
+def tuneup_group() -> None:
+    """PC Performance Health, Disk Cleanup, Duplicate Finder, Startup Manager & Privacy Audit."""
+
+
+@tuneup_group.command("health")
+def tuneup_health_cmd() -> None:
+    """Show CPU, RAM, Disk health score, top memory hogs, and optimization tips."""
+    opt = PerformanceOptimizer()
+    data = opt.get_system_health()
+    score = data["health_score"]
+    color = "green" if score >= 80 else "yellow" if score >= 55 else "red"
+    console.print(
+        Panel(
+            f"[bold]Performance Health Score:[/bold] [{color}]{score}/100[/{color}]\n"
+            f"[bold]CPU:[/bold] {data['cpu']['percent']}% ({data['cpu']['logical_cores']} cores)  |  "
+            f"[bold]RAM:[/bold] {data['memory']['percent']}% ({data['memory']['available_human']} free of {data['memory']['total_human']})\n"
+            f"[bold]Uptime:[/bold] {data['uptime_hours']} hours\n"
+            f"[bold]Recommendations:[/bold]\n- " + "\n- ".join(data["recommendations"]),
+            title="SentinelAV PC Performance Health",
+            border_style=color,
+        )
+    )
+    table = Table(title="Top Memory-Consuming Processes")
+    table.add_column("PID", style="dim")
+    table.add_column("Process")
+    table.add_column("RAM Used")
+    for p in data["top_memory_processes"]:
+        table.add_row(str(p["pid"]), p["name"], p["memory_human"])
+    console.print(table)
+
+
+@tuneup_group.command("disk-clean")
+@click.option("--apply", is_flag=True, help="Actually delete safe temp/cache files (default is dry-run).")
+def tuneup_disk_clean_cmd(apply: bool) -> None:
+    """Scan (or clean with --apply) temporary files and browser/package caches."""
+    cleaner = DiskCleaner()
+    report = cleaner.scan_or_clean(apply=apply)
+    mode = "CLEANED" if apply else "DRY-RUN PREVIEW"
+    console.print(
+        Panel(
+            f"[bold]Mode:[/bold] {mode}\n"
+            f"[bold]Junk Files Found:[/bold] {report.total_files} ({report.total_human})\n"
+            f"[bold]Space Freed:[/bold] {report.freed_human}",
+            title="SentinelAV Disk Cleanup",
+            border_style="green" if apply else "cyan",
+        )
+    )
+    table = Table()
+    table.add_column("Category")
+    table.add_column("Files")
+    table.add_column("Size")
+    table.add_column("Path", style="dim")
+    for c in report.categories:
+        table.add_row(c.category, str(c.file_count), c.size_human, c.path)
+    console.print(table)
+    if not apply and report.total_files > 0:
+        console.print("[yellow]Tip: Run `sentinel-av tuneup disk-clean --apply` to delete these temporary files.[/yellow]")
+
+
+@tuneup_group.command("large-files")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+@click.option("--min-mb", default=100.0, show_default=True, help="Minimum file size in MB.")
+def tuneup_large_files_cmd(directory: str, min_mb: float) -> None:
+    """Find the largest files in a folder to reclaim disk space."""
+    items = DiskCleaner.find_large_files(directory, min_size_mb=min_mb)
+    if not items:
+        console.print(f"[green]No files larger than {min_mb} MB found in {directory}.[/green]")
+        return
+    table = Table(title=f"Large Files (>= {min_mb} MB)")
+    table.add_column("Size", style="bold yellow")
+    table.add_column("Path")
+    for it in items:
+        table.add_row(it["size_human"], it["path"])
+    console.print(table)
+
+
+@tuneup_group.command("duplicates")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+def tuneup_duplicates_cmd(directory: str) -> None:
+    """Find exact duplicate files (by size + SHA-256) in a folder."""
+    res = DiskCleaner.find_duplicates(directory)
+    console.print(
+        Panel(
+            f"[bold]Duplicate Groups:[/bold] {res['duplicate_groups']}  |  "
+            f"[bold yellow]Reclaimable Space:[/bold yellow] {res['reclaimable_human']}",
+            title="SentinelAV Duplicate File Finder",
+            border_style="cyan",
+        )
+    )
+    for g in res["groups"][:15]:
+        console.print(f"[bold]{g['size_human']}[/bold] (wasted {g['wasted_human']}):")
+        for fp in g["files"]:
+            console.print(f"  - {fp}")
+
+
+@tuneup_group.command("startup")
+def tuneup_startup_cmd() -> None:
+    """List Windows startup programs and safe maintenance commands."""
+    opt = PerformanceOptimizer()
+    data = opt.list_startup_apps()
+    table = Table(title=f"Startup Programs ({data['count']} found, {data['high_impact_count']} high-impact)")
+    table.add_column("Name")
+    table.add_column("Impact")
+    table.add_column("Location")
+    table.add_column("Advice")
+    for e in data["entries"]:
+        col = "yellow" if e["boot_impact"] == "high" else "green"
+        table.add_row(e["name"], f"[{col}]{e['boot_impact'].upper()}[/{col}]", e["location"], e["advice"])
+    console.print(table)
+
+
+@tuneup_group.command("privacy")
+def tuneup_privacy_cmd() -> None:
+    """Audit Windows Advertising ID, Telemetry, and Privacy settings."""
+    auditor = PrivacyAuditor()
+    data = auditor.audit()
+    table = Table(title="SentinelAV Privacy & Telemetry Audit", show_lines=True)
+    table.add_column("ID", style="dim")
+    table.add_column("Status")
+    table.add_column("Check")
+    table.add_column("Remediation")
+    for c in data["checks"]:
+        col = "green" if c["status"] == "pass" else "yellow"
+        table.add_row(
+            c["id"],
+            f"[{col}]{c['status'].upper()}[/{col}]",
+            f"{c['title']}\n[dim]{c['description']}[/dim]",
+            c["remediation"],
+        )
+    console.print(table)
 
 
 @cli.command("dashboard")
