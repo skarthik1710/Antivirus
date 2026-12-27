@@ -11,7 +11,7 @@ venv/
 
 # SentinelAV runtime data (never commit quarantined files or local logs)
 .sentinel_av/
-quarantine/
+/quarantine/
 *.qvault
 *.log
 
